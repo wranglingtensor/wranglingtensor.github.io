@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wave Pool Weather — How It Works</title>
+<meta name="description" content="Wave Pool Weather predicts outdoor wave pool water temperatures with a thermal energy balance model (WAVE-FEST) driven by NWS and Open-Meteo forecasts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});"></script>
+<style>
+  :root {
+    --bg: #2b3137;
+    --bg-deep: #1f252c;
+    --panel: #3d444c;
+    --panel-soft: #2d343b;
+    --text: #f2f5f7;
+    --muted: #aeb8c1;
+    --accent: #7be0d6;
+    --accent-2: #f5c96a;
+    --border: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: 'Inter', sans-serif;
+    background:
+      radial-gradient(circle at top, rgba(123,224,214,0.14), transparent 34%),
+      linear-gradient(180deg, #1f252c 0%, #2b3137 48%, #242a31 100%);
+    background-attachment: fixed;
+    color: var(--text);
+    line-height: 1.65;
+    font-size: 16px;
+  }
+  a { color: var(--accent); }
+  .hero {
+    text-align: center;
+    padding: 72px 24px 56px;
+    background: linear-gradient(135deg, rgba(18,41,58,0.96) 0%, rgba(35,87,116,0.9) 52%, rgba(100,183,165,0.92) 100%);
+  }
+  .hero h1 { font-weight: 300; letter-spacing: 2px; font-size: clamp(34px, 6vw, 52px); margin: 0 0 12px; }
+  .hero p { max-width: 680px; margin: 0 auto 28px; color: rgba(255,255,255,0.86); font-size: 17px; }
+  .btn {
+    display: inline-block; padding: 12px 22px; border-radius: 999px;
+    background: var(--text); color: #12293a; font-weight: 600; text-decoration: none; margin: 4px;
+  }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,0.5); }
+  nav.toc {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;
+    padding: 10px 16px; background: rgba(31,37,44,0.92); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  nav.toc a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 10px; border-radius: 6px; }
+  nav.toc a:hover { color: var(--text); background: var(--panel-soft); }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 20px 80px; }
+  section { padding-top: 32px; }
+  h2 { font-weight: 600; font-size: 26px; margin: 0 0 16px; }
+  h3 { font-weight: 600; font-size: 19px; margin: 0 0 10px; color: var(--accent); }
+  p, li { color: #d5dce2; }
+  .muted { color: var(--muted); }
+  .card {
+    background: var(--panel-soft); border: 1px solid var(--border);
+    border-radius: 14px; padding: 22px 24px; margin: 16px 0;
+  }
+  .preview { display: block; width: 100%; max-width: 560px; margin: 8px auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,0.35); }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; padding: 0; list-style: none; }
+  .features li { background: var(--panel-soft); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; font-size: 15px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+  .const { font-size: 15px; color: var(--muted); }
+  .const strong { color: var(--accent-2); font-weight: 600; }
+  .mermaid { background: var(--panel-soft); border: 1px solid var(--border); border-radius: 14px; padding: 16px; text-align: center; overflow-x: auto; }
+  ol.refs li { margin-bottom: 8px; }
+  footer { text-align: center; color: var(--muted); font-size: 14px; padding: 32px 16px; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <h1>🌊 Wave Pool Weather</h1>
+  <p>A weather analysis and forecasting site that predicts outdoor pool water temperatures across US wave pool venues, using a thermal energy balance model (WAVE-FEST) driven by live NWS and Open-Meteo forecast data.</p>
+  <a class="btn" href="https://www.wavepoolweather.com/">Open the live forecasts</a>
+  <a class="btn ghost" href="#physics">How the model works</a>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <a href="#purpose">Purpose</a>
+  <a href="#locations">Locations</a>
+  <a href="#pipeline">Pipeline</a>
+  <a href="#physics">Physics model</a>
+  <a href="#references">References</a>
+</nav>
+
+<main>
+
+<section id="purpose">
+  <h2>🎯 Purpose</h2>
+  <p>Outdoor pools respond to weather in complex ways: a hot, windy day can cool a pool faster than a mild, calm one. Wave Pool Weather models that physics so visitors have a better sense of the water temperature to expect before they show up.</p>
+  <img class="preview" src="preview.jpg" alt="Screenshot of the Wave Pool Weather 8-day pool temperature forecast page" loading="lazy">
+  <p>Built for wave pool fans and outdoor aquatic venues, the site:</p>
+  <ul class="features">
+    <li>📊 Presents a visual dashboard for weather and pool forecasts</li>
+    <li>📍 Supports multiple pool locations across the US</li>
+    <li>🗄️ Stores data in SQLite for historical tracking</li>
+    <li>💨 Shows humidity, wind, and solar alongside temperature</li>
+  </ul>
+</section>
+
+<section id="locations">
+  <h2>📍 Supported Locations</h2>
+  <div class="card table-wrap">
+    <table>
+      <thead><tr><th>Location</th><th>Lat</th><th>Lon</th><th>Pool depth</th></tr></thead>
+      <tbody>
+        <tr><td>Waco, Texas</td><td class="num">31.6212</td><td class="num">−97.0037</td><td class="num">2.0 m</td></tr>
+        <tr><td>Palm Springs, California</td><td class="num">33.8303</td><td class="num">−116.5453</td><td class="num">1.8 m</td></tr>
+        <tr><td>Lemoore, California</td><td class="num">36.3008</td><td class="num">−119.7829</td><td class="num">2.0 m</td></tr>
+        <tr><td>Atlantic Park, Virginia Beach</td><td class="num">36.8529</td><td class="num">−75.9779</td><td class="num">1.8 m</td></tr>
+        <tr><td>Oceanside, California</td><td class="num">33.1959</td><td class="num">−117.3795</td><td class="num">1.5 m</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="pipeline">
+  <h2>🔄 Forecast Pipeline</h2>
+  <pre class="mermaid">
+flowchart TD
+    A([Start]) --> B[Fetch NWS hourly forecast<br/>for each location]
+    B --> C[Aggregate hourly → daily means<br/>T_air, RH, wind speed and direction]
+    C --> D[Fetch Open-Meteo solar irradiation<br/>MJ m⁻² day⁻¹]
+    D --> E[Store daily weather rows]
+    E --> F{Initial pool<br/>temperature seed}
+    F -->|Plausible stored value, 4–40 °C| G[Most recent<br/>pool temperature]
+    F -->|No stored value| H[Today's<br/>air temperature]
+    F -->|No air temp either| I[Default: 20 °C]
+    G & H & I --> J[Pool thermal balance loop<br/>one day per step]
+    J --> K[Compute 5 heat flux terms]
+    K --> L[Forward Euler step<br/>ΔT = Q_total · Δt / ρ d c_p]
+    L --> M{More forecast<br/>days?}
+    M -->|Yes| J
+    M -->|No| N[Store pool forecast<br/>with heat flux breakdown]
+    N --> P[Publish forecast pages<br/>and dashboard]
+    P --> Q([Done])
+  </pre>
+</section>
+
+<section id="physics">
+  <h2>⚛️ Physics Model</h2>
+  <p>The pool is treated as a single well-mixed layer of water. Each day the temperature advances by one forward Euler step, driven by five surface and bottom heat flux terms (all in W m⁻²; positive means heating the pool).</p>
+
+  <div class="card">
+    <h3>1 ☀️ Absorbed Solar Radiation</h3>
+    $$Q_{\text{solar}} = (1 - \alpha)\, G_s$$
+    <p>where $G_s$ (W m⁻²) is the mean daytime irradiance converted from the daily integral:</p>
+    $$G_s = \frac{H_s \times 10^6}{86400} \quad \left[\text{MJ m}^{-2}\text{day}^{-1} \to \text{W m}^{-2}\right]$$
+    <p class="const"><strong>Constants:</strong> albedo $\alpha = 0.06$ (open water).</p>
+  </div>
+
+  <div class="card">
+    <h3>2 🌡️ Net Longwave Radiation</h3>
+    $$Q_{\text{lw,net}} = \varepsilon_{\text{sky}}\,\sigma\,T_{\text{air}}^4 - \varepsilon_{\text{water}}\,\sigma\,T_{\text{pool}}^4$$
+    <p>Sky emissivity is estimated from the Brutsaert (1975) formula using near-surface vapour pressure:</p>
+    $$\varepsilon_{\text{sky}} = 1.24 \left(\frac{e_a\,[\text{hPa}]}{T_{\text{air}}\,[\text{K}]}\right)^{1/7}$$
+    <p>where actual vapour pressure is $e_a = e_s(T_{\text{air}}) \times \text{RH}$ and saturation vapour pressure follows the Tetens formula:</p>
+    $$e_s(T) = 0.6108 \exp\!\left(\frac{17.27\,T}{T + 237.3}\right) \quad [\text{kPa}]$$
+    <p class="const"><strong>Constants:</strong> Stefan–Boltzmann $\sigma = 5.67 \times 10^{-8}$ W m⁻² K⁻⁴, water emissivity $\varepsilon_{\text{water}} = 0.97$.</p>
+  </div>
+
+  <div class="card">
+    <h3>3 💨 Sensible (Convective) Heat Flux</h3>
+    $$Q_{\text{conv}} = h_c\,(T_{\text{air}} - T_{\text{pool}})$$
+    $$h_c = 5.7 + 3.8\,U \quad [\text{W m}^{-2}\text{K}^{-1}]$$
+    <p>where $U$ is wind speed in m s⁻¹. Correlation after McAdams (1954).</p>
+  </div>
+
+  <div class="card">
+    <h3>4 💧 Evaporative Heat Flux</h3>
+    $$Q_{\text{evap}} = -L_v \cdot \rho_a \cdot C_E \cdot U \cdot \frac{0.622}{P_{\text{atm}}} \cdot \bigl(e_s(T_{\text{pool}}) - e_a\bigr)$$
+    <p>Collecting constants into a single transfer coefficient:</p>
+    $$K_E = \frac{\rho_a\,C_E\,L_v\,\times 0.622}{P_{\text{atm}}} \approx 23.5 \quad [\text{W m}^{-2}(\text{m s}^{-1})^{-1}\text{kPa}^{-1}]$$
+    $$Q_{\text{evap}} = -K_E \cdot U \cdot \bigl(e_s(T_{\text{pool}}) - e_a\bigr)$$
+    <p>where $e_a = e_s(T_{\text{air}}) \times \text{RH}$. After Penman (1948) / Monteith open-water mass transfer.</p>
+  </div>
+
+  <div class="card">
+    <h3>5 🪨 Conductive Ground Heat Flux</h3>
+    <p>Heat exchange through the pool floor is modelled as a series thermal resistance: a concrete slab over a soil column.</p>
+    $$R_{\text{total}} = \frac{L_c}{k_c} + \frac{d_{\text{soil}}}{k_{\text{soil}}} \qquad U_{\text{bottom}} = \frac{1}{R_{\text{total}}} \quad [\text{W m}^{-2}\text{K}^{-1}]$$
+    $$Q_{\text{ground}} = -U_{\text{bottom}}\,(T_{\text{pool}} - T_{\text{ground}})$$
+    <p class="const"><strong>Constants:</strong> concrete slab thickness $L_c = 0.3048$ m (1 ft), concrete conductivity $k_c = 1.4$ W m⁻¹ K⁻¹. Soil conductivity $k_{\text{soil}}$ and undisturbed ground temperature $T_{\text{ground}}$ are set per location.</p>
+  </div>
+
+  <div class="card">
+    <h3>6 🔢 Forward Euler Integration</h3>
+    $$Q_{\text{total}} = Q_{\text{solar}} + Q_{\text{lw,net}} + Q_{\text{conv}} + Q_{\text{evap}} + Q_{\text{ground}}$$
+    $$\Delta T = \frac{Q_{\text{total}} \cdot \Delta t}{\rho_w \cdot d \cdot c_p} \qquad T_{\text{pool}}^{(t+1)} = T_{\text{pool}}^{(t)} + \Delta T$$
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Symbol</th><th>Value</th><th>Units</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td>$\rho_w$</td><td class="num">1000</td><td>kg m⁻³</td><td>Density of water</td></tr>
+          <tr><td>$c_p$</td><td class="num">4186</td><td>J kg⁻¹ K⁻¹</td><td>Specific heat of water</td></tr>
+          <tr><td>$d$</td><td class="num">1.5 – 2.0</td><td>m</td><td>Effective pool depth (per location)</td></tr>
+          <tr><td>$\Delta t$</td><td class="num">86400</td><td>s</td><td>One-day time step</td></tr>
+          <tr><td>$L_v$</td><td class="num">2.45 × 10⁶</td><td>J kg⁻¹</td><td>Latent heat of vaporisation</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="references">
+  <h2>📚 References</h2>
+  <ol class="refs">
+    <li>Brutsaert, W. (1975). On a derivable formula for long-wave radiation from clear skies. <em>Water Resources Research</em>, 11(5), 742–744.</li>
+    <li>McAdams, W.H. (1954). <em>Heat Transmission</em>, 3rd ed. McGraw-Hill.</li>
+    <li>Penman, H.L. (1948). Natural evaporation from open water, bare soil and grass. <em>Proc. R. Soc. London A</em>, 193, 120–145.</li>
+    <li>Monteith, J.L. &amp; Unsworth, M.H. (2008). <em>Principles of Environmental Physics</em>, 3rd ed. Academic Press.</li>
+  </ol>
+</section>
+
+</main>
+
+<footer>
+  <a href="https://www.wavepoolweather.com/">wavepoolweather.com</a> · Forecast data from the National Weather Service and Open-Meteo
+</footer>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'base',
+    themeVariables: {
+      darkMode: true,
+      background: '#2d343b',
+      primaryColor: '#3d444c',
+      primaryTextColor: '#f2f5f7',
+      primaryBorderColor: '#7be0d6',
+      lineColor: '#aeb8c1',
+      edgeLabelBackground: '#2d343b',
+      fontFamily: 'Inter, sans-serif',
+      fontSize: '14px'
+    }
+  });
+</script>
+</body>
+</html>
